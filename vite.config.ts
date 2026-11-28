@@ -111,8 +111,8 @@ export default defineConfig({
     __BUILD_BADGE_VISIBLE__: JSON.stringify(showBuildBadge),
     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
   },
-  // GitHub Pages 发布时使用相对路径，避免仓库子路径导致资源 404
-  base: releaseChannel === 'canary' ? CANARY_BASE : process.env.GITHUB_PAGES ? './' : '/',
+  // 【已修改】使用相对路径 './' 防止部署到子目录时资源 404 导致黑屏
+  base: releaseChannel === 'canary' ? CANARY_BASE : './',
   esbuild: {
     // 只剥 debugger，保留 console.* —— 部署后按 F12 仍能看到运行时日志，方便排查。
     drop: ['debugger'],
@@ -168,93 +168,4 @@ export default defineConfig({
         secure: true,
         rewrite: (path) => {
           const parsed = new URL(path, 'http://localhost');
-          const voiceId = parsed.searchParams.get('voice_id') || '';
-          const outputFormat = parsed.searchParams.get('output_format') || 'mp3_44100_128';
-          const endpoint = parsed.searchParams.get('mode') === 'dialogue' ? 'text-to-dialogue' : `text-to-speech/${encodeURIComponent(voiceId)}`;
-          const timing = parsed.searchParams.get('timestamps') === '1' ? '/with-timestamps' : '';
-          return `/v1/${endpoint}/stream${timing}?output_format=${encodeURIComponent(outputFormat)}`;
-        },
-      },
-      // ElevenLabs STT (Scribe)：转发到 https://api.elevenlabs.io/v1/speech-to-text
-      '/api/elevenlabs/stt': {
-        target: 'https://api.elevenlabs.io',
-        changeOrigin: true,
-        secure: true,
-        rewrite: () => '/v1/speech-to-text',
-      },
-    }
-  },
-  build: {
-    outDir: 'dist',
-    assetsDir: 'assets/build',
-    chunkSizeWarningLimit: 2000,
-    rollupOptions: {
-      input: { main: 'index.html', wardrobe: 'chibi-wardrobe.html' },
-      // 关键修复：将这些包排除在打包之外，让浏览器通过 index.html 的 importmap 加载
-      external: ['katex'],
-      onwarn(warning, defaultHandler) {
-        // 抑制动态导入与静态导入混合的无害警告
-        if (warning.message?.includes('dynamic import will not move module into another chunk')) return;
-        defaultHandler(warning);
-      },
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            // This SDK core is dependency-free. Keep its initialized constants
-            // outside vendor-react: memory-palace initializes a store at module
-            // scope and can run before that cyclic vendor chunk's var defaults.
-            if (/[\\/]@rei-standard[\\/]blob-store[\\/]dist[\\/]index\.mjs$/.test(id)) {
-              return 'vendor-blob-store';
-            }
-            // Only load the image renderer when exporting a beauty preview.
-            if (id.includes('html2canvas')) return 'beauty-preview-renderer';
-            // Local camera emotion calibration is opt-in. Keep MediaPipe out of
-            // the preloaded common vendor so its JS is fetched only after the
-            // user explicitly enables their camera.
-            if (id.includes('@mediapipe/tasks-vision')) {
-              return 'vendor-mediapipe';
-            }
-            // Optional parsers and UI must stay out of the eagerly loaded common vendor.
-            if (/[\\/]node_modules[\\/]animal-island-ui[\\/]/.test(id)) return 'vendor-island';
-            if (/[\\/]node_modules[\\/]ag-psd[\\/]/.test(id)) return 'vendor-psd';
-            if (/[\\/]node_modules[\\/]pdfjs-dist[\\/]/.test(id)) return 'vendor-pdf';
-            // Pure-JS gzip fallback is loaded on demand only when native CompressionStream is unavailable or produces incomplete output.
-            if (/[\\/]node_modules[\\/]fflate[\\/]/.test(id)) return 'vendor-fflate';
-            // BVH imports Three: leaving it in common vendor pulls the 3D engine
-            // back into desktop startup, even when application imports are lazy.
-            // VRM/Three 用于按需打开的 3D 小屋及通话。单独成包，避免 3D 引擎
-            // 被通用 vendor 首屏加载，普通聊天/桌面用户无需支付这部分体积。
-            if (id.includes('@pixiv/three-vrm') || /[\\/]node_modules[\\/](?:three|three-mesh-bvh)[\\/]/.test(id)) {
-              return 'vendor-vrm';
-            }
-            // The Cubism adapter checks window.Live2DCubismCore at module evaluation
-            // time. Keep it out of the Pixi chunk: the call page and Live2D desktop
-            // theme import Pixi eagerly, while live2dCore.ts must load Cubism Core
-            // before dynamically importing this adapter.
-            if (id.includes('untitled-pixi-live2d-engine')) {
-              return 'vendor-live2d-engine';
-            }
-            // Filters extend Pixi classes during module evaluation. Keeping them
-            // in common vendor creates vendor -> Pixi -> vendor TDZ cycles.
-            if (id.includes('pixi-filters') || id.includes('@pixi/') || /[\\/]node_modules[\\/]pixi\.js[\\/]/.test(id)) {
-              return 'vendor-live2d';
-            }
-            if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {
-              return 'vendor-react';
-            }
-            if (id.includes('@phosphor-icons')) {
-              return 'vendor-icons';
-            }
-            if (id.includes('@capacitor')) {
-              return 'vendor-capacitor';
-            }
-            return 'vendor';
-          }
-          // Let Rollup place application modules by their real dependency graph.
-          // Forcing memoryPalace into one chunk also hoists shared contexts and
-          // creates application -> React vendor -> application startup cycles.
-        }
-      }
-    }
-  }
-});
+          const voi
